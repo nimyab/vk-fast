@@ -71,17 +71,17 @@ fn lyrics_open_below_the_queue_and_fullscreen_restores_the_drawer_on_escape() {
         // Both share the right panel: the queue on top, the lyrics below.
         let queue = account_ui_text_rect(&output, language.text("Очередь", "Queue")).unwrap();
         assert!(queue.left() > size.x * 0.5 && queue.bottom() < heading.top());
-        app.set_lyrics_fullscreen(&ctx, true);
-        let command = account_ui_frame(&ctx, &mut app, size, &mut frame, Vec::new());
+        // The expand icon is the third button from the panel's right edge.
+        let expand = egui::pos2(size.x - 102.0, heading.center().y);
+        let entered = account_ui_click(&ctx, &mut app, size, &mut frame, expand);
         assert!(
-            command.viewport_output[&egui::ViewportId::ROOT]
+            !entered.viewport_output[&egui::ViewportId::ROOT]
                 .commands
                 .iter()
-                .any(|command| if cfg!(windows) {
-                    matches!(command, egui::ViewportCommand::Maximized(true))
-                } else {
-                    matches!(command, egui::ViewportCommand::Fullscreen(true))
-                })
+                .any(|command| matches!(
+                    command,
+                    egui::ViewportCommand::Maximized(_) | egui::ViewportCommand::Fullscreen(_)
+                ))
         );
         for _ in 0..4 {
             output = account_ui_frame(&ctx, &mut app, size, &mut frame, Vec::new());
@@ -93,7 +93,7 @@ fn lyrics_open_below_the_queue_and_fullscreen_restores_the_drawer_on_escape() {
         assert!(heading.left() < 60.0 && heading.top() < 60.0);
         let text = account_ui_text_rect(&output, "Synthetic lyric line 2").unwrap();
         assert!(text.left() > size.x * 0.4 && text.bottom() < size.y - 96.0);
-        let command = account_ui_frame(
+        let exited = account_ui_frame(
             &ctx,
             &mut app,
             size,
@@ -107,14 +107,13 @@ fn lyrics_open_below_the_queue_and_fullscreen_restores_the_drawer_on_escape() {
             }],
         );
         assert!(
-            command.viewport_output[&egui::ViewportId::ROOT]
+            !exited.viewport_output[&egui::ViewportId::ROOT]
                 .commands
                 .iter()
-                .any(|command| if cfg!(windows) {
-                    matches!(command, egui::ViewportCommand::Maximized(false))
-                } else {
-                    matches!(command, egui::ViewportCommand::Fullscreen(false))
-                })
+                .any(|command| matches!(
+                    command,
+                    egui::ViewportCommand::Maximized(_) | egui::ViewportCommand::Fullscreen(_)
+                ))
         );
         assert!(!app.lyrics.fullscreen && app.lyrics.open);
         app.toggle_queue(&ctx);
@@ -354,6 +353,21 @@ fn player_bar_shows_a_hand_only_on_its_cover_title_and_artists() {
         hover(&mut app, &mut frame, bottom),
         egui::CursorIcon::Default
     );
+    let cover = egui::pos2(34.0, title.center().y);
+    assert_eq!(
+        hover(&mut app, &mut frame, cover),
+        egui::CursorIcon::PointingHand
+    );
+    let page = app.page.clone();
+    account_ui_click(&ctx, &mut app, size, &mut frame, cover);
+    assert!(app.lyrics.fullscreen && app.lyrics.visible());
+    assert!(app.page == page);
+    assert!(!app.right_panel_state().lyrics_open);
+
+    let collapse = egui::pos2(size.x - 46.0, 37.0);
+    account_ui_click(&ctx, &mut app, size, &mut frame, collapse);
+    assert!(!app.lyrics.fullscreen && !app.lyrics.visible());
+    assert!(app.page == page);
 }
 
 #[test]

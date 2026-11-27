@@ -10417,14 +10417,19 @@ impl MusicApp {
             |ui| {
                 ui.set_clip_rect(ui.clip_rect().intersect(metadata));
                 let artwork = self.covers.show(ui, cover_url.as_deref(), artwork_size);
-                if let Some(album) = &album {
+                if self.playing.is_some() && !self.lyrics.fullscreen {
                     artwork_rect = Some(artwork.rect);
                     let response = ui
-                        .interact(artwork.rect, ui.id().with("player-album"), Sense::click())
+                        .interact(
+                            artwork.rect,
+                            ui.id().with("player-track-screen"),
+                            Sense::click(),
+                        )
                         .on_hover_cursor(egui::CursorIcon::PointingHand)
-                        .on_hover_text(language.text("Открыть альбом", "Open album"));
+                        .on_hover_text(t("Открыть экран трека", "Open track view"));
+                    release_pointer_focus(&response);
                     if response.clicked() {
-                        metadata_action = Some(TrackAction::Album(album.clone()));
+                        self.set_lyrics_fullscreen(&ctx, true);
                     }
                 }
                 let cover_gap = ui.spacing().item_spacing.x;
@@ -10797,7 +10802,7 @@ impl MusicApp {
                     Icon::Lyrics,
                     t("Текст", "Lyrics"),
                     true,
-                    self.lyrics.active && self.lyrics.open,
+                    self.lyrics.visible(),
                     32.0,
                 );
                 release_pointer_focus(&lyrics);
@@ -12911,9 +12916,6 @@ impl MusicApp {
         {
             self.set_lyrics_fullscreen(ui.ctx(), false);
         }
-        // Fullscreen lyrics included: on Windows they fill a maximized
-        // window that is dragged by its top like any other; in a real
-        // fullscreen window the region itself does nothing.
         if !self.system_titlebar {
             let window = ui.ctx().viewport_rect();
             let caption = egui::Rect::from_min_max(

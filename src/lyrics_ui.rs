@@ -682,7 +682,7 @@ fn caption_job(ui: &mut egui::Ui, rect: Rect, mut job: egui::text::LayoutJob) ->
     text
 }
 
-/// The cover and the title open the track's album or single, like the player.
+/// The lyrics panel links to the track's album or single.
 fn album_link(ui: &mut egui::Ui, rect: Rect, salt: &str, language: Language) -> bool {
     if !rect.is_positive() {
         return false;

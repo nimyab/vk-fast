@@ -14,8 +14,6 @@ pub(super) struct State {
     pub(super) active: bool,
     pub(super) open: bool,
     pub(super) fullscreen: bool,
-    previous_fullscreen: bool,
-    previous_maximized: bool,
     service: Option<Service>,
     query: Option<Query>,
     pending: Option<u64>,
@@ -29,6 +27,10 @@ pub(super) struct State {
 }
 
 impl State {
+    pub(super) fn visible(&self) -> bool {
+        self.fullscreen || (self.active && self.open)
+    }
+
     /// For the diagnostic log: what the lyrics panel holds, by kind only.
     pub(super) fn diagnostic(&self) -> String {
         if self.pending.is_some() {
@@ -159,7 +161,7 @@ impl MusicApp {
             }
             return;
         }
-        if !self.lyrics.open || !self.lyrics.active {
+        if !self.lyrics.visible() {
             return;
         }
         let query = self.playing.as_ref().map(Query::from_track);
@@ -178,9 +180,7 @@ impl MusicApp {
                 self.lyrics.query = query;
             }
         }
-        if self.lyrics.open
-            && self.lyrics.active
-            && self.lyrics.data.is_none()
+        if self.lyrics.data.is_none()
             && self.lyrics.error.is_none()
             && self.lyrics.pending.is_none()
             && !self.lyrics.settings_busy
@@ -200,7 +200,7 @@ impl MusicApp {
     }
 
     pub(super) fn toggle_lyrics(&mut self, ctx: &egui::Context) {
-        let next = !(self.lyrics.active && self.lyrics.open);
+        let next = !self.lyrics.visible();
         if self.lyrics.fullscreen {
             self.set_lyrics_fullscreen(ctx, false);
         }
@@ -230,33 +230,14 @@ impl MusicApp {
         if self.lyrics.fullscreen == fullscreen {
             return;
         }
-        if fullscreen {
-            self.lyrics.previous_fullscreen =
-                ctx.input(|input| input.viewport().fullscreen.unwrap_or(false));
-            self.lyrics.previous_maximized =
-                ctx.input(|input| input.viewport().maximized.unwrap_or(false));
-            self.lyrics.open = true;
-            self.lyrics.active = true;
-        }
         self.lyrics.fullscreen = fullscreen;
+        if !self.lyrics.visible() && self.lyrics.pending.is_some() {
+            self.lyrics.cancel_pending();
+        }
         // Each opening fetches the playing track's metadata afresh (the large
         // album cover); the frame loop does it for every later track too.
         self.fullscreen_metadata = None;
         self.lyrics.view.reset();
-        if cfg!(windows) && !self.lyrics.previous_fullscreen {
-            // Windows' borderless fullscreen breaks the custom title bar:
-            // the taskbar vanishes and the classic frame shows through.
-            // The lyrics fill a maximized window there instead.
-            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(
-                fullscreen || self.lyrics.previous_maximized,
-            ));
-        } else {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(if fullscreen {
-                true
-            } else {
-                self.lyrics.previous_fullscreen
-            }));
-        }
         ctx.request_repaint();
     }
 
